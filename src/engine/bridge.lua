@@ -27,6 +27,14 @@ if __mainObject__.promptMsg then
 	error("PoB startup failed: " .. tostring(__mainObject__.promptMsg))
 end
 
+-- Popups cannot be seen headless; remember the last message so a failed load can report it.
+local lastPopup = nil
+local openMessagePopup = main.OpenMessagePopup
+function main:OpenMessagePopup(title, msg)
+	lastPopup = { title = tostring(title), msg = tostring(msg) }
+	return openMessagePopup(self, title, msg)
+end
+
 local dkjson = require("dkjson")
 local JSON_NULL = dkjson.null
 
@@ -310,8 +318,13 @@ local function ensureMainSkill()
 end
 
 function handlers.load(req)
+	lastPopup = nil
 	loadBuildFromXML(req.xml, req.name or "")
 	if not build.calcsTab.mainOutput then
+		-- PoB reports some load failures only in a popup (for example an unknown passive tree version).
+		if lastPopup then
+			error(lastPopup.title .. ": " .. lastPopup.msg:gsub("\n", " "), 0)
+		end
 		error("The build could not be calculated")
 	end
 	local equips = applyEquips(req.equips)
